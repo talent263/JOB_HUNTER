@@ -1,0 +1,203 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum Role {
+  APPLICANT
+  RECRUITER
+}
+
+enum Currency {
+  USD
+  ZIG
+  USD_ZIG
+}
+
+enum JobSource {
+  VACANCYBOX_ZW
+  DIRECT_RECRUITER
+}
+
+enum JobStatus {
+  ACTIVE
+  DRAFT
+  CLOSED
+}
+
+enum WorkMode {
+  REMOTE
+  HYBRID
+  ONSITE
+}
+
+enum ApplicationStage {
+  WISHLIST
+  APPLIED
+  INTERVIEWING
+  OFFER
+  REJECTED
+}
+
+enum Priority {
+  LOW
+  MEDIUM
+  HIGH
+}
+
+model User {
+  id             String            @id @default(cuid())
+  email          String            @unique
+  name           String?
+  role           Role              @default(APPLICANT)
+  authProviderId String?           @unique
+  passwordHash   String?
+  createdAt      DateTime          @default(now())
+  updatedAt      DateTime          @updatedAt
+  applicant      ApplicantProfile?
+  recruiter      RecruiterProfile?
+  accounts       Account[]
+  sessions       Session[]
+
+  @@index([role])
+}
+
+model ApplicantProfile {
+  id                String           @id @default(cuid())
+  userId            String           @unique
+  headline          String?
+  location          String?
+  preferredCurrency Currency         @default(USD)
+  masterCvRaw       String?
+  masterCvJson      Json?
+  updatedAt         DateTime         @updatedAt
+  user              User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  tailoredCvs       TailoredCv[]
+  applications      JobApplication[]
+}
+
+model RecruiterProfile {
+  id          String       @id @default(cuid())
+  userId      String       @unique
+  companyName String
+  website     String?
+  verified    Boolean      @default(false)
+  createdAt   DateTime     @default(now())
+  user        User         @relation(fields: [userId], references: [id], onDelete: Cascade)
+  jobListings JobListing[]
+}
+
+model JobListing {
+  id           String            @id @default(cuid())
+  recruiterId  String?
+  externalId   String?           @unique
+  source       JobSource
+  status       JobStatus         @default(ACTIVE)
+  title        String
+  company      String
+  location     String
+  workMode     WorkMode
+  category     String
+  seniority    String
+  currency     Currency
+  salaryMin    Int?
+  salaryMax    Int?
+  closingDate  DateTime?
+  description  String
+  skills       String[]
+  applyUrl     String?
+  createdAt    DateTime          @default(now())
+  updatedAt    DateTime          @updatedAt
+  recruiter    RecruiterProfile? @relation(fields: [recruiterId], references: [id], onDelete: SetNull)
+  tailoredCvs  TailoredCv[]
+  applications JobApplication[]
+
+  @@index([source, status])
+  @@index([location, workMode])
+  @@index([category])
+  @@index([currency])
+  @@index([recruiterId, status])
+  @@index([applyUrl])
+}
+
+model TailoredCv {
+  id              String          @id @default(cuid())
+  applicantId     String
+  jobListingId    String?
+  title           String
+  atsScore        Int?
+  matchedKeywords String[]
+  addedKeywords   String[]
+  summary         String
+  coverLetter     String
+  contentJson     Json
+  createdAt       DateTime        @default(now())
+  updatedAt       DateTime        @updatedAt
+  applicant       ApplicantProfile @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  jobListing      JobListing?     @relation(fields: [jobListingId], references: [id], onDelete: SetNull)
+  application     JobApplication?
+
+  @@index([applicantId, updatedAt])
+  @@index([jobListingId])
+}
+
+model JobApplication {
+  id               String           @id @default(cuid())
+  applicantId      String
+  jobListingId     String
+  tailoredCvId     String?          @unique
+  stage            ApplicationStage @default(WISHLIST)
+  priority         Priority         @default(MEDIUM)
+  recruiterContact String?
+  interviewDate    DateTime?
+  notes            String?
+  checklistJson    Json?
+  appliedAt        DateTime?
+  updatedAt        DateTime         @updatedAt
+  applicant        ApplicantProfile @relation(fields: [applicantId], references: [id], onDelete: Cascade)
+  jobListing       JobListing       @relation(fields: [jobListingId], references: [id], onDelete: Cascade)
+  tailoredCv       TailoredCv?      @relation(fields: [tailoredCvId], references: [id], onDelete: SetNull)
+
+  @@unique([applicantId, jobListingId])
+  @@index([applicantId, stage])
+  @@index([jobListingId])
+}
+
+// Auth.js / NextAuth adapter models.
+model Account {
+  id                String  @id @default(cuid())
+  userId            String
+  type              String
+  provider          String
+  providerAccountId String
+  refresh_token     String? @db.Text
+  access_token      String? @db.Text
+  expires_at        Int?
+  token_type        String?
+  scope             String?
+  id_token          String? @db.Text
+  session_state     String?
+  user              User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([provider, providerAccountId])
+}
+
+model Session {
+  id           String   @id @default(cuid())
+  sessionToken String   @unique
+  userId       String
+  expires      DateTime
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+model VerificationToken {
+  identifier String
+  token      String   @unique
+  expires    DateTime
+
+  @@unique([identifier, token])
+}
